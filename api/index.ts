@@ -26,7 +26,6 @@ async function createServer() {
     forbidNonWhitelisted: true,
     transform: true,
   }));
-  app.setGlobalPrefix('api');
   await app.init();
 
   server = expressApp;
