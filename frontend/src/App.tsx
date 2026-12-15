@@ -5,6 +5,21 @@ import logo from './assets/logo.jpeg'
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
+async function readJson(response: Response) {
+  const contentType = response.headers.get('content-type') || ''
+  const text = await response.text()
+  if (!contentType.includes('application/json')) {
+    throw new Error(text.includes('<!doctype') || text.includes('<html')
+      ? 'API indisponible: le serveur backend n’est pas démarré.'
+      : 'Réponse invalide du serveur.')
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('Réponse JSON invalide du serveur.')
+  }
+}
+
 function useTheme() {
   const [dark, setDark] = useState(() => localStorage.getItem('sebsal-theme') === 'dark')
   useEffect(() => {
@@ -22,9 +37,10 @@ function InitOrLogin() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    fetch(`${API}/auth/init-status`).then((response) => {
-      if (!response.ok) throw new Error('Backend indisponible')
-      return response.json()
+    fetch(`${API}/auth/init-status`).then(async (response) => {
+      const data = await readJson(response)
+      if (!response.ok) throw new Error(data.message ?? 'Backend indisponible')
+      return data
     }).then(setStatus).catch((reason: Error) => setError(reason.message))
   }, [])
 
@@ -43,7 +59,7 @@ function InitOrLogin() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const data = await response.json()
+      const data = await readJson(response)
       if (!response.ok) throw new Error(data.message ?? 'Opération refusée')
       if (status?.requiresInitialization) {
         setStatus({ initialized: true, requiresInitialization: false })
@@ -222,7 +238,7 @@ function ForgotPasswordPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.get('email') }),
       })
-      const data = await response.json()
+      const data = await readJson(response)
       if (!response.ok) throw new Error(data.message ?? 'Demande impossible')
       setMessage(data.message)
     } catch (reason) {
@@ -276,7 +292,7 @@ function ResetPasswordPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password }),
       })
-      const data = await response.json()
+      const data = await readJson(response)
       if (!response.ok) throw new Error(data.message ?? 'Lien invalide')
       setMessage(data.message)
     } catch (reason) {
