@@ -1,0 +1,25 @@
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { MembersService } from './members.service.js';
+import { CreateMemberDto } from './members.dto.js';
+import { Permissions } from '../common/decorators/permissions.decorator.js';
+
+@Permissions('members:manage')
+
+@Controller('api/members')
+export class MembersController {
+  constructor(private readonly members: MembersService) {}
+
+  @Get()
+  list() { return this.members.list(); }
+
+  @Post()
+  create(@Body() dto: CreateMemberDto) { return this.members.create(dto); }
+
+  @Get(':id')
+  findOne(@Param('id') id: string) { return this.members.findOne(id); }
+
+  @Patch(':id/status')
+  setStatus(@Param('id') id: string, @Body() body: { status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED' }) {
+    return this.members.setStatus(id, body.status);
+  }
+}

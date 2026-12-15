@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.DS_Store
+uploads/

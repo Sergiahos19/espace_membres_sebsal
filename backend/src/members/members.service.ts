@@ -1,0 +1,75 @@
+import * as crypto from 'node:crypto';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../common/prisma/prisma.service.js';
+import { CreateMemberDto } from './members.dto.js';
+
+@Injectable()
+export class MembersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list() {
+    return this.prisma.user.findMany({
+      where: { isSuperAdmin: false },
+      include: { profile: true, role: true, department: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findOne(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: { profile: true, role: true, department: true, sessions: true, loginHistory: { orderBy: { createdAt: 'desc' }, take: 20 } },
+    });
+    if (!user) throw new NotFoundException('Member not found');
+    return user;
+  }
+
+  async create(dto: CreateMemberDto) {
+    const email = dto.email.toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ConflictException('Email is already in use');
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        status: 'INVITED',
+        accountKind: 'MEMBER',
+        contractRequired: true,
+        profile: {
+          create: {
+            firstName: dto.firstName.trim(),
+            lastName: dto.lastName.trim(),
+            phone: dto.phone,
+            jobTitle: dto.jobTitle,
+            responsibilities: dto.responsibilities,
+          },
+        },
+        invitations: {
+          create: { tokenHash, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+        },
+        settings: { create: {} },
+        notificationPrefs: { create: {} },
+      },
+      include: { profile: true, invitations: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+
+    await this.prisma.auditLog.create({ data: { action: 'MEMBER_CREATED', entityType: 'USER', entityId: user.id } });
+    return { id: user.id, email: user.email, status: user.status, activationExpiresAt: user.invitations[0]?.expiresAt };
+  }
+
+  async setStatus(id: string, status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED') {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Member not found');
+    if (user.isSuperAdmin) throw new ConflictException('The principal administrator cannot be changed');
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { status, archivedAt: status === 'ARCHIVED' ? new Date() : null },
+    });
+    await this.prisma.auditLog.create({ data: { action: `MEMBER_${status}`, entityType: 'USER', entityId: id } });
+    return updated;
+  }
+}

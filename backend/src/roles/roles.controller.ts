@@ -1,0 +1,11 @@
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Permissions } from '../common/decorators/permissions.decorator.js';
+import { RolesService } from './roles.service.js';
+@Controller('api/roles')
+@Permissions('roles:manage')
+export class RolesController {
+  constructor(private readonly roles: RolesService) {}
+  @Get() list() { return this.roles.list(); }
+  @Post() create(@Body() body: any) { return this.roles.create(body); }
+  @Patch(':id') update(@Param('id') id: string, @Body() body: any) { return this.roles.update(id, body); }
+}

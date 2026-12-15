@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sebsal_membres
+      POSTGRES_USER: sebsal
+      POSTGRES_PASSWORD: sebsal_dev_change_me
+    ports:
+      - "5432:5432"
+    volumes:
+      - sebsal_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  sebsal_postgres_data:

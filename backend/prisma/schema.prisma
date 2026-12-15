@@ -1,0 +1,622 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum AccountKind {
+  SUPER_ADMIN
+  MEMBER
+}
+
+enum ProjectStatus {
+  UPCOMING
+  IN_PROGRESS
+  WAITING
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum ProjectVisibility {
+  ORGANIZATION
+  PROJECT_MEMBERS
+  RESTRICTED
+}
+
+enum ActivityStatus {
+  UPCOMING
+  IN_PROGRESS
+  WAITING
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  WAITING
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_REVIEW
+  READY
+  SIGNED
+  ARCHIVED
+  EXPIRED
+}
+
+enum SignatureMethod {
+  CANVAS
+  IMPORTED_IMAGE
+}
+
+enum ConversationType {
+  GENERAL
+  PROJECT
+}
+
+enum NotificationType {
+  INVITATION
+  OTP
+  ACCOUNT
+  CONTRACT
+  TASK
+  ACTIVITY
+  PROJECT
+  MEETING
+  MESSAGE
+  SECURITY
+  SYSTEM
+}
+
+model User {
+  id                 String             @id @default(cuid())
+  email              String             @unique
+  passwordHash       String?
+  status             UserStatus         @default(INVITED)
+  accountKind        AccountKind        @default(MEMBER)
+  isSuperAdmin       Boolean            @default(false)
+  emailVerifiedAt    DateTime?
+  contractRequired   Boolean            @default(true)
+  lastLoginAt        DateTime?
+  archivedAt         DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  profile            UserProfile?
+  department         Department?        @relation(fields: [departmentId], references: [id])
+  departmentId       String?
+  role               Role?              @relation(fields: [roleId], references: [id])
+  roleId             String?
+  directPermissions  UserPermission[]
+  invitations        Invitation[]
+  emailVerifications EmailVerification[]
+  passwordResets     PasswordResetToken[]
+  sessions           Session[]
+  loginHistory       LoginHistory[]
+  auditLogs          AuditLog[]
+  settings           UserSettings?
+  notificationPrefs  NotificationPreference?
+  projectMemberships ProjectMember[]
+  activityMemberships ActivityMember[]
+  taskAssignments    TaskAssignment[]
+  taskComments       TaskComment[]
+  messageReads       MessageRead[]
+  notifications      Notification[]
+  eventParticipants  CalendarParticipant[]
+  ownedProjects      Project[]           @relation("ProjectOwner")
+  ownedActivities    Activity[]          @relation("ActivityOwner")
+  ownedTasks         Task[]             @relation("TaskOwner")
+  ownedEvents        CalendarEvent[]     @relation("EventOwner")
+  conversations      ConversationMember[]
+  attachments        Attachment[]
+  contractSignatures ContractSignature[]
+
+  @@index([status, isSuperAdmin])
+  @@index([departmentId, roleId])
+}
+
+model UserProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName      String
+  lastName       String
+  phone          String?
+  jobTitle       String?
+  responsibilities String?
+  description    String?
+  avatarUrl      String?
+  integrationDate DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  isSystem    Boolean          @default(false)
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  resource    String
+  action      String
+  description String?
+  roles       RolePermission[]
+  users       UserPermission[]
+
+  @@unique([resource, action])
+  @@index([resource])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserPermission {
+  userId       String
+  permissionId String
+  granted      Boolean    @default(true)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
+}
+
+model Invitation {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model EmailVerification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+  resendCount Int      @default(0)
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+}
+
+model Contract {
+  id          String            @id @default(cuid())
+  title       String
+  status      ContractStatus    @default(DRAFT)
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  versions    ContractVersion[]
+  signatures  ContractSignature[]
+}
+
+model ContractVersion {
+  id             String            @id @default(cuid())
+  contractId     String
+  contract       Contract          @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  title          String
+  contentHtml    String
+  representativeName String?
+  representativeSignatureUrl String?
+  approvedAt     DateTime?
+  approvedById   String?
+  archivedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  signatures     ContractSignature[]
+
+  @@unique([contractId, versionNumber])
+}
+
+model ContractSignature {
+  id              String          @id @default(cuid())
+  contractId      String
+  contract        Contract        @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  contractVersionId String
+  contractVersion ContractVersion @relation(fields: [contractVersionId], references: [id])
+  userId          String
+  user            User            @relation(fields: [userId], references: [id])
+  method          SignatureMethod
+  signatureImageUrl String?
+  canvasImageUrl  String?
+  pdfUrl          String?
+  documentSha256  String?
+  consentText     String
+  ipAddress       String?
+  userAgent       String?
+  signedAt        DateTime        @default(now())
+
+  @@unique([contractVersionId, userId])
+  @@index([userId, signedAt])
+}
+
+model Project {
+  id          String              @id @default(cuid())
+  name        String
+  description String?
+  objectives  String?
+  ownerId     String?
+  owner       User?               @relation("ProjectOwner", fields: [ownerId], references: [id])
+  status      ProjectStatus       @default(UPCOMING)
+  visibility  ProjectVisibility   @default(ORGANIZATION)
+  priority    Priority            @default(NORMAL)
+  progress    Int                 @default(0)
+  startDate   DateTime?
+  endDate     DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  members     ProjectMember[]
+  statusHistory ProjectStatusHistory[]
+  activities  Activity[]
+  tasks       Task[]
+  conversations Conversation[]
+  attachments Attachment[]
+
+  @@index([status, visibility])
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isManager Boolean @default(false)
+
+  @@id([projectId, userId])
+}
+
+model ProjectStatusHistory {
+  id        String        @id @default(cuid())
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  oldStatus ProjectStatus?
+  newStatus ProjectStatus
+  changedById String?
+  comment   String?
+  createdAt DateTime      @default(now())
+}
+
+model Activity {
+  id          String           @id @default(cuid())
+  title       String
+  description String?
+  ownerId     String?
+  owner       User?            @relation("ActivityOwner", fields: [ownerId], references: [id])
+  projectId   String?
+  project     Project?         @relation(fields: [projectId], references: [id])
+  status      ActivityStatus   @default(UPCOMING)
+  priority    Priority         @default(NORMAL)
+  startAt     DateTime?
+  dueAt       DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  members     ActivityMember[]
+  tasks       Task[]
+  attachments Attachment[]
+}
+
+model ActivityMember {
+  activityId String
+  userId     String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, userId])
+}
+
+model Task {
+  id          String           @id @default(cuid())
+  title       String
+  description String?
+  ownerId     String?
+  owner       User?            @relation("TaskOwner", fields: [ownerId], references: [id])
+  projectId   String?
+  project     Project?         @relation(fields: [projectId], references: [id])
+  activityId  String?
+  activity    Activity?        @relation(fields: [activityId], references: [id])
+  status      TaskStatus       @default(TODO)
+  priority    Priority         @default(NORMAL)
+  dueAt       DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  assignments TaskAssignment[]
+  comments    TaskComment[]
+  statusHistory TaskStatusHistory[]
+  attachments Attachment[]
+
+  @@index([status, dueAt])
+}
+
+model TaskAssignment {
+  taskId String
+  userId String
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+}
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model TaskStatusHistory {
+  id          String     @id @default(cuid())
+  taskId      String
+  task        Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  oldStatus   TaskStatus?
+  newStatus   TaskStatus
+  changedById String?
+  comment     String?
+  createdAt   DateTime   @default(now())
+}
+
+model Conversation {
+  id        String               @id @default(cuid())
+  type      ConversationType
+  name      String?
+  projectId String?              @unique
+  project   Project?             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  members   ConversationMember[]
+  messages  Message[]
+
+  @@unique([type, projectId])
+}
+
+model ConversationMember {
+  conversationId String
+  userId         String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt       DateTime     @default(now())
+
+  @@id([conversationId, userId])
+}
+
+model Message {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String
+  content        String
+  replyToId      String?
+  replyTo        Message?            @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies        Message[]           @relation("MessageReplies")
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  archivedAt     DateTime?
+  attachments    MessageAttachment[]
+  reads          MessageRead[]
+
+  @@index([conversationId, createdAt])
+}
+
+model MessageAttachment {
+  id        String   @id @default(cuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  attachmentId String
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+}
+
+model MessageRead {
+  messageId String
+  userId    String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt    DateTime @default(now())
+
+  @@id([messageId, userId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  archivedAt DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model NotificationPreference {
+  id                 String  @id @default(cuid())
+  userId             String  @unique
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailEnabled       Boolean @default(true)
+  inAppEnabled       Boolean @default(true)
+  taskNotifications  Boolean @default(true)
+  projectNotifications Boolean @default(true)
+  meetingNotifications Boolean @default(true)
+  messageNotifications Boolean @default(true)
+}
+
+model CalendarEvent {
+  id          String               @id @default(cuid())
+  title       String
+  description String?
+  startAt     DateTime
+  endAt       DateTime?
+  location    String?
+  meetingUrl  String?
+  ownerId     String?
+  owner       User?                @relation("EventOwner", fields: [ownerId], references: [id])
+  remindersMinutes Int[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  participants CalendarParticipant[]
+}
+
+model CalendarParticipant {
+  eventId String
+  userId  String
+  event   CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status  String        @default("INVITED")
+
+  @@id([eventId, userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash  String   @unique
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model LoginHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  ipAddress String?
+  userAgent String?
+  browser   String?
+  os        String?
+  device    String?
+  location  String?
+  result    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  ownerId   String?
+  owner     User?    @relation(fields: [ownerId], references: [id])
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id])
+  activityId String?
+  activity  Activity? @relation(fields: [activityId], references: [id])
+  taskId    String?
+  task      Task?    @relation(fields: [taskId], references: [id])
+  originalName String
+  storedName String
+  mimeType  String
+  sizeBytes Int
+  sha256    String
+  storagePath String
+  isPrivate Boolean @default(true)
+  createdAt DateTime @default(now())
+  messageAttachments MessageAttachment[]
+
+  @@index([ownerId, createdAt])
+}
+
+model UserSettings {
+  id        String  @id @default(cuid())
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme     String  @default("light")
+  locale    String  @default("fr")
+  timezone  String  @default("Africa/Porto-Novo")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
