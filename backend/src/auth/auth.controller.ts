@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { InitSuperAdminDto, LoginDto } from './auth.dto.js';
+import { ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
 import { Public } from '../common/decorators/public.decorator.js';
 
 @Public()
@@ -17,6 +17,16 @@ export class AuthController {
   @Post('initialize-super-admin')
   initialize(@Body() dto: InitSuperAdminDto) {
     return this.auth.initializeSuperAdmin(dto);
+  }
+
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto);
   }
 
   @Post('login')

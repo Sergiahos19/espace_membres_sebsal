@@ -18,11 +18,13 @@ import { RolesModule } from './roles/roles.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { EmailModule } from './email/email.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../.env'] }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
+    EmailModule,
     PrismaModule,
     AuthModule,
     MembersModule,

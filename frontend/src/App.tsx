@@ -1,4 +1,4 @@
-import { Moon, Sun, LayoutDashboard, Users, ShieldCheck, BriefcaseBusiness, ListTodo, CalendarDays, MessageSquare, Bell, FileSignature, History, Settings, LogOut, Menu, X } from 'lucide-react'
+import { Moon, Sun, Eye, EyeOff, LayoutDashboard, Users, ShieldCheck, BriefcaseBusiness, ListTodo, CalendarDays, MessageSquare, Bell, FileSignature, History, Settings, LogOut, Menu, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import logo from './assets/logo.jpeg'
@@ -18,6 +18,7 @@ function InitOrLogin() {
   const [status, setStatus] = useState<{ initialized?: boolean; requiresInitialization?: boolean } | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -70,13 +71,28 @@ function InitOrLogin() {
             <label>Prénom<input name="firstName" required minLength={2} /></label>
             <label>Nom<input name="lastName" required minLength={2} /></label>
             <label>Adresse e-mail<input name="email" type="email" required /></label>
-            <label>Mot de passe<input name="password" type="password" required minLength={12} /></label>
+            <label>Mot de passe
+              <div className="password-input">
+                <input name="password" type={passwordVisible ? 'text' : 'password'} required minLength={12} />
+                <button type="button" className="password-toggle" aria-label={passwordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setPasswordVisible((visible) => !visible)}>
+                  {passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </label>
             <p className="password-rule">12 caractères minimum, avec majuscule, minuscule, chiffre et symbole.</p>
           </>
         ) : (
           <>
-            <label>Adresse e-mail<input name="email" type="email" required /></label>
-            <label>Mot de passe<input name="password" type="password" required /></label>
+            <label>Adresse e-mail<input name="email" type="email" autoComplete="username" required /></label>
+            <label>Mot de passe
+              <div className="password-input">
+                <input name="password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required />
+                <button type="button" className="password-toggle" aria-label={passwordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setPasswordVisible((visible) => !visible)}>
+                  {passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </label>
+            <button type="button" className="forgot-link" onClick={() => navigate('/forgot-password')}>Mot de passe oublié ?</button>
           </>
         )}
         <button className="primary-button" type="submit" disabled={loading}>{loading ? 'Traitement...' : status?.requiresInitialization ? 'Créer le compte principal' : 'Se connecter'}</button>
@@ -187,11 +203,122 @@ function ModulePage({ title }: { title: string }) {
   )
 }
 
+function ForgotPasswordPage() {
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setMessage('')
+    setError('')
+    const form = new FormData(event.currentTarget)
+
+    try {
+      const response = await fetch(`${API}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: form.get('email') }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.message ?? 'Demande impossible')
+      setMessage(data.message)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Demande impossible')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PublicFrame>
+      <form className="auth-card" onSubmit={submit}>
+        <p className="eyebrow">Récupération du compte</p>
+        <h1>Mot de passe oublié</h1>
+        {message && <div className="form-success" role="status">{message}</div>}
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <label>Adresse e-mail<input name="email" type="email" autoComplete="email" required /></label>
+        <button className="primary-button" type="submit" disabled={loading}>{loading ? 'Envoi...' : 'Envoyer le lien de réinitialisation'}</button>
+        <button type="button" className="forgot-link" onClick={() => navigate('/login')}>Retour à la connexion</button>
+      </form>
+    </PublicFrame>
+  )
+}
+
+function ResetPasswordPage() {
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  const token = new URLSearchParams(window.location.search).get('token') ?? ''
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setMessage('')
+    setError('')
+    const form = new FormData(event.currentTarget)
+    const password = String(form.get('password'))
+    const confirmation = String(form.get('confirmation'))
+
+    if (password !== confirmation) {
+      setError('Les deux mots de passe ne correspondent pas.')
+      setLoading(false)
+      return
+    }
+
+    try {
+      const response = await fetch(`${API}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.message ?? 'Lien invalide')
+      setMessage(data.message)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Réinitialisation impossible')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PublicFrame>
+      <form className="auth-card" onSubmit={submit}>
+        <p className="eyebrow">Sécurité du compte</p>
+        <h1>Nouveau mot de passe</h1>
+        {message && <div className="form-success" role="status">{message}<br /><button type="button" className="forgot-link" onClick={() => navigate('/login')}>Retour à la connexion</button></div>}
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {!token && <div className="form-error" role="alert">Lien de réinitialisation manquant.</div>}
+        <label>Nouveau mot de passe
+          <div className="password-input">
+            <input name="password" type={passwordVisible ? 'text' : 'password'} minLength={12} autoComplete="new-password" required />
+            <button type="button" className="password-toggle" aria-label={passwordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setPasswordVisible((visible) => !visible)}>{passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+        </label>
+        <label>Confirmer le mot de passe
+          <div className="password-input">
+            <input name="confirmation" type={passwordVisible ? 'text' : 'password'} minLength={12} autoComplete="new-password" required />
+          </div>
+        </label>
+        <p className="password-rule">12 caractères minimum, avec majuscule, minuscule, chiffre et symbole.</p>
+        <button className="primary-button" type="submit" disabled={loading || !token}>{loading ? 'Validation...' : 'Réinitialiser le mot de passe'}</button>
+      </form>
+    </PublicFrame>
+  )
+}
+
 export default function App() {
   const access = sessionStorage.getItem('sebsal-access')
   return (
     <Routes>
       <Route path="/login" element={<InitOrLogin />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/app/*" element={access ? <Workspace /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to={access ? '/app' : '/login'} replace />} />
     </Routes>

@@ -1,14 +1,17 @@
 import * as argon2 from 'argon2';
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import * as crypto from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma/prisma.service.js';
-import { InitSuperAdminDto, LoginDto } from './auth.dto.js';
+import { ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
+import { EmailService } from '../email/email.service.js';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly emailService: EmailService,
   ) {}
 
   async initStatus() {
@@ -68,6 +71,56 @@ export class AuthService {
     });
 
     return { id: user.id, email: user.email, accountKind: user.accountKind };
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (user?.passwordHash) {
+      const token = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+      await this.prisma.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) },
+      });
+
+      const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+      await this.emailService.sendPasswordReset(email, `${baseUrl}/reset-password?token=${token}`);
+    }
+
+    return { message: 'Si ce compte existe, un lien de réinitialisation a été envoyé.' };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+    const reset = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+
+    if (!reset || reset.usedAt || reset.expiresAt <= new Date()) {
+      throw new BadRequestException('Le lien est invalide ou expiré');
+    }
+
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 3,
+      parallelism: 1,
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: reset.userId }, data: { passwordHash } }),
+      this.prisma.passwordResetToken.update({ where: { id: reset.id }, data: { usedAt: new Date() } }),
+      this.prisma.session.updateMany({ where: { userId: reset.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+
+    await this.prisma.auditLog.create({
+      data: { actorId: reset.userId, action: 'PASSWORD_RESET', entityType: 'USER', entityId: reset.userId },
+    });
+
+    return { message: 'Mot de passe réinitialisé. Vous pouvez maintenant vous connecter.' };
   }
 
   async login(dto: LoginDto, ipAddress?: string, userAgent?: string) {

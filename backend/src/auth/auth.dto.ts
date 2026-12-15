@@ -20,6 +20,23 @@ export class InitSuperAdminDto {
   password!: string;
 }
 
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  token!: string;
+
+  @IsString()
+  @MinLength(12)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, {
+    message: 'passwordMustContainUpperLowerNumberAndSymbol',
+  })
+  password!: string;
+}
+
 export class LoginDto {
   @IsEmail()
   email!: string;
