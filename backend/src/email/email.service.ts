@@ -31,4 +31,20 @@ export class EmailService {
     });
     return true;
   }
+
+  async sendInvitation(email: string, invitationUrl: string) {
+    const transporter = this.transporter();
+    if (!transporter) {
+      this.logger.warn(`SMTP not configured; invitation for ${email} was not sent`);
+      return false;
+    }
+    await transporter.sendMail({
+      from: `${process.env.MAIL_FROM_NAME ?? 'SEBSAL'} <${process.env.MAIL_FROM_ADDRESS ?? process.env.SMTP_USER}>`,
+      to: email,
+      subject: 'SEBSAL - Invitation à rejoindre l’espace membres',
+      html: `<!doctype html><html><body style="margin:0;background:#f3ece3;font-family:Arial,sans-serif"><table width="100%" style="padding:24px"><tr><td align="center"><table width="600" style="max-width:600px;background:#fff;border-top:4px solid #da9a2c;padding:32px"><tr><td><h1 style="color:#204d39">Invitation SEBSAL</h1><p>Vous avez été invité à rejoindre SEBSAL Espace Membres.</p><p><a href="${invitationUrl}" style="display:inline-block;padding:12px 18px;background:#204d39;color:#fff;text-decoration:none;border-radius:6px">Activer mon compte</a></p><p style="color:#644d3c;font-size:13px">Ce lien expire après 72 heures.</p></td></tr></table></td></tr></table></body></html>`,
+      text: `Invitation SEBSAL: ${invitationUrl}\nCe lien expire après 72 heures.`,
+    });
+    return true;
+  }
 }

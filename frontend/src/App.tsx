@@ -317,12 +317,16 @@ function ModulePage({ title }: { title: string }) {
       <section className="content-panel">
         {title === 'Paramètres' ? (
           <SettingsPanel />
+        ) : title === 'Discussions' ? (
+          <DiscussionPanel />
+        ) : title === 'Contrats' ? (
+          <ContractPanel />
         ) : data === null ? (
           <div className="empty-state">Chargement...</div>
         ) : data.length === 0 ? (
           <div className="empty-state">Aucune donnée enregistrée pour le moment.</div>
         ) : (
-          <DataList data={data} />
+          <FrenchTable title={title} data={data} onChanged={load} />
         )}
       </section>
     </main>
@@ -392,6 +396,220 @@ function decodeJwtPayload(token: string | null) {
   } catch {
     return null
   }
+}
+
+const frenchLabels: Record<string, string> = {
+  id: 'Référence',
+  name: 'Nom',
+  title: 'Titre',
+  email: 'Adresse e-mail',
+  status: 'Statut',
+  action: 'Action',
+  createdAt: 'Créé le',
+  updatedAt: 'Modifié le',
+  dueAt: 'Échéance',
+  startAt: 'Début',
+  endAt: 'Fin',
+  description: 'Description',
+  objectives: 'Objectifs',
+  priority: 'Priorité',
+  progress: 'Progression',
+  type: 'Type',
+  accountKind: 'Type de compte',
+  isSuperAdmin: 'Administrateur principal',
+  profile: 'Profil',
+  role: 'Rôle',
+  department: 'Département',
+  actionName: 'Action',
+  entityType: 'Élément',
+  entityId: 'Référence',
+  actorId: 'Utilisateur',
+}
+
+const statusTranslations: Record<string, string> = {
+  ACTIVE: 'Actif',
+  SUSPENDED: 'Suspendu',
+  ARCHIVED: 'Archivé',
+  INVITED: 'Invitation envoyée',
+  TODO: 'À faire',
+  IN_PROGRESS: 'En cours',
+  PENDING: 'En attente',
+  DONE: 'Terminée',
+  COMPLETED: 'Terminée',
+  CANCELLED: 'Annulé',
+  UPCOMING: 'À venir',
+  ON_HOLD: 'En pause',
+  FINISHED: 'Terminée',
+  ORGANIZATION: 'Organisation',
+  PROJECT_MEMBERS: 'Membres du projet',
+  NORMAL: 'Normale',
+  HIGH: 'Élevée',
+  LOW: 'Faible',
+  MEMBER_CREATED: 'Membre créé',
+  MEMBER_ACTIVE: 'Membre activé',
+  MEMBER_SUSPENDED: 'Membre suspendu',
+  MEMBER_ARCHIVED: 'Membre archivé',
+  CONTRACT_SIGNED: 'Contrat signé',
+  PROJECT_CREATED: 'Projet créé',
+  PROJECT_UPDATED: 'Projet modifié',
+  TASK_CREATED: 'Tâche créée',
+  TASK_STATUS_CHANGED: 'Statut de tâche modifié',
+  LOGIN: 'Connexion',
+  LOGOUT: 'Déconnexion',
+}
+
+function FrenchTable({ title, data, onChanged }: { title: string; data: any[]; onChanged: () => void }) {
+  const keys = Array.from(new Set(data.flatMap((item) => Object.keys(item ?? {}).filter((key) => !['passwordHash', 'refreshHash', 'tokenHash', 'invitations', 'members', 'participants', 'permissions'].includes(key)).slice(0, 6))))
+
+  async function setMemberStatus(item: any, status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED') {
+    if (!window.confirm(`Confirmer le changement de statut en « ${statusTranslations[status]} » ?`)) return
+    try {
+      await apiMutation(`/members/${item.id}/status`, 'PATCH', { status })
+      onChanged()
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : 'Modification impossible.')
+    }
+  }
+
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            {keys.map((key) => <th key={key}>{frenchLabels[key] ?? key}</th>)}
+            {title === 'Membres' && <th>Actions</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((item, index) => (
+            <tr key={item.id ?? index}>
+              {keys.map((key) => <td key={key}>{formatFrenchValue(key, item[key])}</td>)}
+              {title === 'Membres' && (
+                <td>
+                  <div className="table-actions">
+                    <button type="button" className="table-action" onClick={() => setMemberStatus(item, 'ACTIVE')}>Activer</button>
+                    <button type="button" className="table-action" onClick={() => setMemberStatus(item, 'SUSPENDED')}>Suspendre</button>
+                    <button type="button" className="table-action danger" onClick={() => setMemberStatus(item, 'ARCHIVED')}>Archiver</button>
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function formatFrenchValue(key: string, value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'object') {
+    const objectValue = value as Record<string, unknown>
+    if (objectValue.firstName || objectValue.lastName) return `${objectValue.firstName ?? ''} ${objectValue.lastName ?? ''}`.trim()
+    if (objectValue.name) return String(objectValue.name)
+    return '—'
+  }
+  if (typeof value === 'boolean') return value ? 'Oui' : 'Non'
+  if (typeof value === 'string' && statusTranslations[value]) return statusTranslations[value]
+  if ((key === 'createdAt' || key === 'updatedAt' || key === 'dueAt' || key === 'startAt' || key === 'endAt') && (typeof value === 'string' || typeof value === 'number')) {
+    const date = new Date(value)
+    if (!Number.isNaN(date.getTime())) return date.toLocaleString('fr-FR')
+  }
+  return statusTranslations[String(value)] ?? String(value)
+}
+
+function DiscussionPanel() {
+  const [conversation, setConversation] = useState<any>(null)
+  const [content, setContent] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function load() {
+    setError('')
+    try {
+      const data = await apiRequest('/conversations/general')
+      setConversation(data)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Discussion indisponible.')
+    }
+  }
+
+  useEffect(() => { load() }, [])
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!conversation?.id || !content.trim()) return
+    setLoading(true)
+    setError('')
+    try {
+      await apiMutation(`/conversations/${conversation.id}/messages`, 'POST', { content: content.trim() })
+      setContent('')
+      await load()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Envoi impossible.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="discussion">
+      <h2>Discussion générale</h2>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="discussion-messages">
+        {conversation?.messages?.length ? conversation.messages.map((message: any) => (
+          <article className="discussion-message" key={message.id}>
+            <strong>{message.authorId ? 'Membre' : 'Utilisateur'}</strong>
+            <p>{message.content}</p>
+            <small>{message.createdAt ? new Date(message.createdAt).toLocaleString('fr-FR') : ''}</small>
+          </article>
+        )) : <div className="empty-state">Aucun message pour le moment.</div>}
+      </div>
+      <form className="discussion-form" onSubmit={send}>
+        <input value={content} onChange={(event) => setContent(event.target.value)} placeholder="Écrire un message..." aria-label="Message" />
+        <button className="primary-button" type="submit" disabled={loading || !content.trim()}>{loading ? 'Envoi...' : 'Envoyer'}</button>
+      </form>
+    </div>
+  )
+}
+
+function ContractPanel() {
+  const [contractText, setContractText] = useState(`CONTRAT DE COLLABORATION SEBSAL\n\nCe modèle est configurable et doit être validé avant utilisation réelle.\n\nInformations du membre : à compléter\nFonction : à compléter\nResponsabilités : à compléter\n\nObligations et conditions : à compléter après validation juridique.\n\nSignature du représentant SEBSAL : ____________________\nSignature du membre : ____________________`)
+  const [signature, setSignature] = useState('')
+
+  function printContract() {
+    const printWindow = window.open('', '_blank', 'width=900,height=700')
+    if (!printWindow) return
+    printWindow.document.write(`<html><head><title>Contrat SEBSAL</title><style>body{font-family:Arial,sans-serif;margin:48px;color:#2b1d14}.header{border-bottom:4px solid #da9a2c;padding-bottom:16px;margin-bottom:32px}pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:15px;line-height:1.6}.signature{max-height:140px;max-width:280px}</style></head><body><div class="header"><h1>SEBSAL Espace Membres</h1></div><pre>${contractText.replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char] ?? char))}</pre>${signature ? `<img class="signature" src="${signature}" />` : ''}</body></html>`)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }
+
+  function importSignature(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!['image/png', 'image/jpeg'].includes(file.type)) {
+      window.alert('Formats autorisés : PNG ou JPEG.')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => setSignature(String(reader.result ?? ''))
+    reader.readAsDataURL(file)
+  }
+
+  return (
+    <div className="contract-panel">
+      <h2>Modèle de contrat</h2>
+      <p className="contract-warning">Ce modèle doit être validé par SEBSAL avant toute utilisation juridique réelle.</p>
+      <label>Contenu du contrat<textarea className="contract-editor" value={contractText} onChange={(event) => setContractText(event.target.value)} /></label>
+      <div className="contract-signature">
+        <label>Importer une signature PNG ou JPEG<input type="file" accept="image/png,image/jpeg" onChange={importSignature} /></label>
+        {signature && <img src={signature} alt="Aperçu de la signature" />}
+      </div>
+      <button className="primary-button" type="button" onClick={printContract}>Prévisualiser / imprimer en PDF</button>
+    </div>
+  )
 }
 
 function SettingsPanel() {

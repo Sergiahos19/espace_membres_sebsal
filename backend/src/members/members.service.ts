@@ -2,10 +2,11 @@ import * as crypto from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { CreateMemberDto } from './members.dto.js';
+import { EmailService } from '../email/email.service.js';
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
 
   async list() {
     return this.prisma.user.findMany({
@@ -57,6 +58,8 @@ export class MembersService {
     });
 
     await this.prisma.auditLog.create({ data: { action: 'MEMBER_CREATED', entityType: 'USER', entityId: user.id } });
+    const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+    await this.email.sendInvitation(email, `${baseUrl}/activate?token=${rawToken}`);
     return { id: user.id, email: user.email, status: user.status, activationExpiresAt: user.invitations[0]?.expiresAt };
   }
 
