@@ -3,7 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build:frontend",
   "outputDirectory": "frontend/dist",
-  "installCommand": "npm install --legacy-peer-deps",
+  "installCommand": "npx npm@10.9.4 install --legacy-peer-deps",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
