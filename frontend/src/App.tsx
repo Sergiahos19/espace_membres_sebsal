@@ -30,6 +30,21 @@ async function apiRequest(path: string) {
   return data
 }
 
+async function apiMutation(path: string, method: 'POST' | 'PATCH', body: unknown) {
+  const token = sessionStorage.getItem('sebsal-access')
+  const response = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  })
+  const data = await readJson(response)
+  if (!response.ok) throw new Error(data.message ?? 'Opération impossible.')
+  return data
+}
+
 function useTheme() {
   const [dark, setDark] = useState(() => localStorage.getItem('sebsal-theme') === 'dark')
   useEffect(() => {
@@ -269,7 +284,7 @@ function ModulePage({ title }: { title: string }) {
     'Paramètres': null,
   }
 
-  useEffect(() => {
+  function load() {
     const endpoint = endpoints[title]
     if (!endpoint) {
       setData([])
@@ -280,12 +295,17 @@ function ModulePage({ title }: { title: string }) {
       setData([])
       setError(reason.message)
     })
-  }, [title])
+  }
+
+  useEffect(() => { load() }, [title])
 
   return (
     <main className="content">
       <div className="page-heading"><div><p className="eyebrow">Espace membres</p><h1>{title}</h1></div></div>
       {error && <div className="form-error" role="alert">{error}</div>}
+      {title !== 'Paramètres' && title !== 'Discussions' && title !== 'Notifications' && title !== 'Contrats' && title !== 'Historique et sécurité' && (
+        <CreateModulePanel title={title} onCreated={() => load()} />
+      )}
       <section className="content-panel">
         {title === 'Paramètres' ? (
           <SettingsPanel />
@@ -301,13 +321,116 @@ function ModulePage({ title }: { title: string }) {
   )
 }
 
+function CreateModulePanel({ title, onCreated }: { title: string; onCreated: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setError('')
+    setMessage('')
+    const form = new FormData(event.currentTarget)
+    const values = Object.fromEntries(Array.from(form.entries()).filter(([, value]) => String(value).trim() !== ''))
+    const tokenPayload = decodeJwtPayload(sessionStorage.getItem('sebsal-access'))
+    const body = { ...values, ...(title === 'Projets' || title === 'Tâches' || title === 'Calendrier' ? { ownerId: tokenPayload?.sub } : {}) }
+    const paths: Record<string, string> = {
+      'Membres': '/members',
+      'Rôles et permissions': '/roles',
+      'Projets': '/projects',
+      'Tâches': '/tasks',
+      'Calendrier': '/calendar/events',
+    }
+    try {
+      await apiMutation(paths[title], 'POST', body)
+      setMessage('Enregistrement créé.')
+      setOpen(false)
+      onCreated()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Création impossible.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <section className="content-panel module-actions">
+      <div className="module-actions-head">
+        <h2>Actions</h2>
+        <button className="primary-button compact" type="button" onClick={() => setOpen((value) => !value)}>{open ? 'Fermer' : 'Créer'}</button>
+      </div>
+      {message && <div className="form-success" role="status">{message}</div>}
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {open && (
+        <form className="create-form" onSubmit={submit}>
+          {title === 'Membres' && <><label>Prénom<input name="firstName" required /></label><label>Nom<input name="lastName" required /></label><label>Adresse e-mail<input name="email" type="email" required /></label><label>Téléphone<input name="phone" /></label></>}
+          {title === 'Rôles et permissions' && <><label>Nom du rôle<input name="name" required /></label><label>Description<input name="description" /></label></>}
+          {title === 'Projets' && <><label>Nom<input name="name" required /></label><label>Description<textarea name="description" /></label><label>Objectifs<textarea name="objectives" /></label><label>Date de début<input name="startDate" type="date" /></label><label>Date de fin<input name="endDate" type="date" /></label></>}
+          {title === 'Tâches' && <><label>Titre<input name="title" required /></label><label>Description<textarea name="description" /></label><label>ID projet (optionnel)<input name="projectId" /></label><label>Échéance<input name="dueAt" type="datetime-local" /></label></>}
+          {title === 'Calendrier' && <><label>Titre<input name="title" required /></label><label>Description<textarea name="description" /></label><label>Début<input name="startAt" type="datetime-local" required /></label><label>Fin<input name="endAt" type="datetime-local" /></label><label>Lieu<input name="location" /></label></>}
+          <button className="primary-button" type="submit" disabled={loading}>{loading ? 'Enregistrement...' : 'Enregistrer'}</button>
+        </form>
+      )}
+    </section>
+  )
+}
+
+function decodeJwtPayload(token: string | null) {
+  if (!token) return null
+  try {
+    return JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).map((char) => `%${char.charCodeAt(0).toString(16).padStart(2, '0')}`).join(''))) as { sub?: string }
+  } catch {
+    return null
+  }
+}
+
 function SettingsPanel() {
   const { dark, setDark } = useTheme()
+  const [profile, setProfile] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    apiRequest('/auth/me').then(setProfile).catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false))
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setMessage('')
+    setError('')
+    const form = new FormData(event.currentTarget)
+    try {
+      const response = await apiMutation('/auth/me', 'PATCH', Object.fromEntries(form.entries()))
+      setProfile(response)
+      setMessage('Profil enregistré.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Impossible d’enregistrer le profil.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (!profile && loading) return <div className="empty-state">Chargement du profil...</div>
   return (
-    <div className="settings-panel">
-      <h2>Préférences</h2>
+    <form className="settings-panel" onSubmit={submit}>
+      <h2>Mon profil</h2>
+      {message && <div className="form-success" role="status">{message}</div>}
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="settings-grid">
+        <label>Prénom<input name="firstName" defaultValue={profile?.profile?.firstName ?? ''} required /></label>
+        <label>Nom<input name="lastName" defaultValue={profile?.profile?.lastName ?? ''} required /></label>
+        <label>Adresse e-mail<input name="email" type="email" defaultValue={profile?.email ?? ''} required /></label>
+        <label>Téléphone<input name="phone" defaultValue={profile?.profile?.phone ?? ''} /></label>
+        <label>Fonction<input name="jobTitle" defaultValue={profile?.profile?.jobTitle ?? ''} /></label>
+        <label>Description<textarea name="description" defaultValue={profile?.profile?.description ?? ''} /></label>
+      </div>
       <label className="settings-row"><span>Thème sombre</span><input type="checkbox" checked={dark} onChange={(event) => setDark(event.target.checked)} /></label>
-    </div>
+      <button className="primary-button" type="submit" disabled={loading}>{loading ? 'Enregistrement...' : 'Enregistrer le profil'}</button>
+    </form>
   )
 }
 
@@ -442,14 +565,17 @@ function ResetPasswordPage() {
 }
 
 export default function App() {
-  const access = sessionStorage.getItem('sebsal-access')
   return (
     <Routes>
       <Route path="/login" element={<InitOrLogin />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/app/*" element={access ? <Workspace /> : <Navigate to="/login" replace />} />
-      <Route path="*" element={<Navigate to={access ? '/app' : '/login'} replace />} />
+      <Route path="/app/*" element={<ProtectedRoute />} />
+      <Route path="*" element={<Navigate to={sessionStorage.getItem('sebsal-access') ? '/app' : '/login'} replace />} />
     </Routes>
   )
+}
+
+function ProtectedRoute() {
+  return sessionStorage.getItem('sebsal-access') ? <Workspace /> : <Navigate to="/login" replace />
 }

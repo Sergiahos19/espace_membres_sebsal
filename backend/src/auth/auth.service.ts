@@ -174,4 +174,57 @@ export class AuthService {
 
     return { accessToken, refreshToken, contractRequired: user.contractRequired, user: { id: user.id, email: user.email, accountKind: user.accountKind, profile: user.profile, role: user.role } };
   }
+
+  async currentUser(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { profile: true, role: true, settings: true },
+    });
+    if (!user) throw new UnauthorizedException('Utilisateur introuvable.');
+    return {
+      id: user.id,
+      email: user.email,
+      accountKind: user.accountKind,
+      isSuperAdmin: user.isSuperAdmin,
+      profile: user.profile,
+      role: user.role,
+      settings: user.settings,
+    };
+  }
+
+  async updateCurrentUser(userId: string, dto: { email?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; description?: string }) {
+    const email = dto.email?.trim().toLowerCase();
+    if (email) {
+      const existing = await this.prisma.user.findUnique({ where: { email } });
+      if (existing && existing.id !== userId) throw new ConflictException('Cette adresse e-mail est déjà utilisée.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (email) await tx.user.update({ where: { id: userId }, data: { email } });
+      await tx.userProfile.upsert({
+        where: { userId },
+        update: {
+          firstName: dto.firstName?.trim(),
+          lastName: dto.lastName?.trim(),
+          phone: dto.phone,
+          jobTitle: dto.jobTitle,
+          responsibilities: dto.responsibilities,
+          description: dto.description,
+        },
+        create: {
+          userId,
+          firstName: dto.firstName?.trim() || '',
+          lastName: dto.lastName?.trim() || '',
+          phone: dto.phone,
+          jobTitle: dto.jobTitle,
+          responsibilities: dto.responsibilities,
+          description: dto.description,
+        },
+      });
+      return tx.user.findUnique({
+        where: { id: userId },
+        include: { profile: true, role: true, settings: true },
+      });
+    });
+  }
 }
