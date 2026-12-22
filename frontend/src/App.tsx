@@ -26,6 +26,10 @@ async function apiRequest(path: string) {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   const data = await readJson(response)
+  if (response.status === 401) {
+    sessionStorage.removeItem('sebsal-access')
+    window.location.assign('/login')
+  }
   if (!response.ok) throw new Error(data.message ?? 'Impossible de charger les données.')
   return data
 }
@@ -41,6 +45,10 @@ async function apiMutation(path: string, method: 'POST' | 'PATCH', body: unknown
     body: JSON.stringify(body),
   })
   const data = await readJson(response)
+  if (response.status === 401) {
+    sessionStorage.removeItem('sebsal-access')
+    window.location.assign('/login')
+  }
   if (!response.ok) throw new Error(data.message ?? 'Opération impossible.')
   return data
 }

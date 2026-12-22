@@ -153,8 +153,8 @@ export class AuthService {
     }
 
     const payload = { sub: user.id, email: user.email, roleId: user.roleId, superAdmin: user.isSuperAdmin };
-    const accessToken = await this.jwt.signAsync(payload, { expiresIn: '15m' });
-    const refreshToken = await this.jwt.signAsync(payload, { expiresIn: '7d', jwtid: crypto.randomUUID() });
+    const accessToken = await this.jwt.signAsync(payload);
+    const refreshToken = await this.jwt.signAsync({ ...payload, jti: crypto.randomUUID() });
 
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
