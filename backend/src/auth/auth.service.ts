@@ -1,5 +1,5 @@
 import * as argon2 from 'argon2';
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma/prisma.service.js';
@@ -77,19 +77,24 @@ export class AuthService {
     const email = dto.email.toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
 
-    if (user?.passwordHash) {
-      const token = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-
-      await this.prisma.passwordResetToken.create({
-        data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) },
-      });
-
-      const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
-      await this.emailService.sendPasswordReset(email, `${baseUrl}/reset-password?token=${token}`);
+    if (!user?.passwordHash) {
+      throw new NotFoundException('Cette adresse e-mail n’est liée à aucun compte.');
     }
 
-    return { message: 'Si ce compte existe, un lien de réinitialisation a été envoyé.' };
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    await this.prisma.passwordResetToken.create({
+      data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) },
+    });
+
+    const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+    const sent = await this.emailService.sendPasswordReset(email, `${baseUrl}/reset-password?token=${token}`);
+    if (!sent) {
+      throw new BadRequestException('Le compte existe, mais le lien n’a pas pu être envoyé. Vérifiez la configuration e-mail.');
+    }
+
+    return { message: 'Un lien de réinitialisation a été envoyé à cette adresse e-mail.' };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
@@ -124,16 +129,19 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, ipAddress?: string, userAgent?: string) {
+    if (!dto.email?.trim() || !dto.password) {
+      throw new BadRequestException('Adresse e-mail et mot de passe requis.');
+    }
     const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+      where: { email: dto.email.trim().toLowerCase() },
       include: { profile: true, role: true },
     });
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Adresse e-mail ou mot de passe incorrect.');
     }
     if (user.status === 'SUSPENDED' || user.status === 'ARCHIVED') {
-      throw new UnauthorizedException('Account unavailable');
+      throw new UnauthorizedException('Ce compte est suspendu ou indisponible.');
     }
 
     const valid = await argon2.verify(user.passwordHash, dto.password);
@@ -141,7 +149,7 @@ export class AuthService {
       await this.prisma.loginHistory.create({
         data: { userId: user.id, ipAddress, userAgent, result: 'FAILURE', reason: 'INVALID_PASSWORD' },
       });
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Adresse e-mail ou mot de passe incorrect.');
     }
 
     const payload = { sub: user.id, email: user.email, roleId: user.roleId, superAdmin: user.isSuperAdmin };

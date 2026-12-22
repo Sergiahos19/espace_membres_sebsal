@@ -113,6 +113,15 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 62px); line-height: 1.05; }
 .content-panel { margin-top: 12px; border: 1px solid var(--border); background: var(--surface); padding: 22px; }
 .content-panel h2 { margin: 0 0 18px; font-size: 18px; }
 .empty-state { min-height: 180px; display: grid; place-items: center; border: 1px dashed var(--border); color: var(--muted); text-align: center; padding: 24px; font: 14px/1.6 Arial, sans-serif; }
+.data-list { display: grid; gap: 10px; }
+.data-record { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; border: 1px solid var(--border); padding: 14px; background: var(--background); }
+.data-field { min-width: 0; display: grid; gap: 5px; }
+.data-field span { color: var(--muted); font: 700 11px Arial, sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+.data-field strong { font: 14px/1.35 Arial, sans-serif; overflow-wrap: anywhere; }
+.settings-panel { display: grid; gap: 16px; }
+.settings-panel h2 { margin: 0; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; border: 1px solid var(--border); padding: 14px; font: 700 14px Arial, sans-serif; }
+.settings-row input { width: 20px; height: 20px; }
 .menu-backdrop { display: none; }
 
 @media (max-width: 960px) {
@@ -126,10 +135,23 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 62px); line-height: 1.05; }
 }
 
 @media (max-width: 640px) {
-  .topbar { height: 64px; }
+  .topbar { height: 64px; padding: 0 16px; }
+  .public-shell .topbar { position: sticky; top: 0; z-index: 10; }
+  .auth-card {
+    width: calc(100% - 24px);
+    margin: 24px auto 24px;
+    padding: 22px 18px;
+  }
+  .auth-card h1 { font-size: 28px; }
+  .brand-logo { width: 36px; height: 36px; }
+  .auth-card input, .primary-button { min-height: 48px; }
+  .password-toggle { top: 7px; }
+  .workspace-topbar { height: 64px; padding: 0 14px; }
   .content { width: calc(100% - 28px); margin: 24px auto; }
   .metric-grid { grid-template-columns: 1fr; }
-  .page-heading { align-items: flex-start; gap: 16px; }
+  .page-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .page-heading .primary-button { width: 100%; }
+  .data-record { grid-template-columns: 1fr; }
   .status-grid { grid-template-columns: 1fr; }
   .status-grid div { border-right: 0; border-bottom: 1px solid var(--border); }
   .status-grid div:last-child { border-bottom: 0; }

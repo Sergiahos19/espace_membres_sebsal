@@ -20,6 +20,16 @@ async function readJson(response: Response) {
   }
 }
 
+async function apiRequest(path: string) {
+  const token = sessionStorage.getItem('sebsal-access')
+  const response = await fetch(`${API}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  const data = await readJson(response)
+  if (!response.ok) throw new Error(data.message ?? 'Impossible de charger les données.')
+  return data
+}
+
 function useTheme() {
   const [dark, setDark] = useState(() => localStorage.getItem('sebsal-theme') === 'dark')
   useEffect(() => {
@@ -49,9 +59,16 @@ function InitOrLogin() {
     setLoading(true)
     setError('')
     const form = new FormData(event.currentTarget)
+    const email = String(form.get('email') ?? '').trim()
+    const password = String(form.get('password') ?? '')
+    if (!status?.requiresInitialization && (!email || !password)) {
+      setError('Veuillez renseigner votre adresse e-mail et votre mot de passe.')
+      setLoading(false)
+      return
+    }
     const body = status?.requiresInitialization
       ? Object.fromEntries(form.entries())
-      : { email: form.get('email'), password: form.get('password') }
+      : { email, password }
 
     try {
       const response = await fetch(`${API}/auth/${status?.requiresInitialization ? 'initialize-super-admin' : 'login'}`, {
@@ -192,16 +209,42 @@ function Workspace() {
 }
 
 function Dashboard() {
+  const [counts, setCounts] = useState({ members: '—', projects: '—', tasks: '—', meetings: '—' })
+  const [activities, setActivities] = useState<any[]>([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    Promise.all([
+      apiRequest('/members').catch(() => []),
+      apiRequest('/projects').catch(() => []),
+      apiRequest('/tasks').catch(() => []),
+      apiRequest('/calendar/events').catch(() => []),
+      apiRequest('/activities').catch(() => []),
+    ]).then(([members, projects, tasks, meetings, activityData]) => {
+      setCounts({
+        members: String(Array.isArray(members) ? members.length : 0),
+        projects: String(Array.isArray(projects) ? projects.length : 0),
+        tasks: String(Array.isArray(tasks) ? tasks.length : 0),
+        meetings: String(Array.isArray(meetings) ? meetings.length : 0),
+      })
+      setActivities(Array.isArray(activityData) ? activityData : [])
+    }).catch((reason: Error) => setError(reason.message))
+  }, [])
+
   return (
     <main className="content">
       <div className="page-heading"><div><p className="eyebrow">Vue organisationnelle</p><h1>Tableau de bord</h1></div></div>
+      {error && <div className="form-error" role="alert">{error}</div>}
       <section className="metric-grid">
-        <Metric label="Membres" value="—" />
-        <Metric label="Projets actifs" value="—" />
-        <Metric label="Tâches en retard" value="—" />
-        <Metric label="Prochaines réunions" value="—" />
+        <Metric label="Membres" value={counts.members} />
+        <Metric label="Projets actifs" value={counts.projects} />
+        <Metric label="Tâches" value={counts.tasks} />
+        <Metric label="Événements" value={counts.meetings} />
       </section>
-      <section className="content-panel"><h2>Activité récente</h2><div className="empty-state">Aucune activité à afficher. Les données seront chargées depuis PostgreSQL.</div></section>
+      <section className="content-panel">
+        <h2>Activité récente</h2>
+        {activities.length === 0 ? <div className="empty-state">Aucune activité à afficher pour le moment.</div> : <DataList data={activities} />}
+      </section>
     </main>
   )
 }
@@ -211,12 +254,82 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function ModulePage({ title }: { title: string }) {
+  const [data, setData] = useState<any[] | null>(null)
+  const [error, setError] = useState('')
+  const endpoints: Record<string, string | null> = {
+    'Membres': '/members',
+    'Rôles et permissions': '/roles',
+    'Projets': '/projects',
+    'Tâches': '/tasks',
+    'Calendrier': '/calendar/events',
+    'Discussions': '/conversations/general',
+    'Notifications': '/notifications',
+    'Contrats': '/contracts',
+    'Historique et sécurité': '/audit',
+    'Paramètres': null,
+  }
+
+  useEffect(() => {
+    const endpoint = endpoints[title]
+    if (!endpoint) {
+      setData([])
+      return
+    }
+    setError('')
+    apiRequest(endpoint).then((result) => setData(Array.isArray(result) ? result : result.items ?? [])).catch((reason: Error) => {
+      setData([])
+      setError(reason.message)
+    })
+  }, [title])
+
   return (
     <main className="content">
-      <div className="page-heading"><div><p className="eyebrow">Espace membres</p><h1>{title}</h1></div><button className="primary-button compact" type="button" disabled>Créer</button></div>
-      <section className="content-panel"><div className="empty-state">Ce module est prêt à être alimenté par l’API privée. Aucune donnée fictive n’est affichée.</div></section>
+      <div className="page-heading"><div><p className="eyebrow">Espace membres</p><h1>{title}</h1></div></div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <section className="content-panel">
+        {title === 'Paramètres' ? (
+          <SettingsPanel />
+        ) : data === null ? (
+          <div className="empty-state">Chargement...</div>
+        ) : data.length === 0 ? (
+          <div className="empty-state">Aucune donnée enregistrée pour le moment.</div>
+        ) : (
+          <DataList data={data} />
+        )}
+      </section>
     </main>
   )
+}
+
+function SettingsPanel() {
+  const { dark, setDark } = useTheme()
+  return (
+    <div className="settings-panel">
+      <h2>Préférences</h2>
+      <label className="settings-row"><span>Thème sombre</span><input type="checkbox" checked={dark} onChange={(event) => setDark(event.target.checked)} /></label>
+    </div>
+  )
+}
+
+function DataList({ data }: { data: any[] }) {
+  const keys = Array.from(new Set(data.flatMap((item) => Object.keys(item ?? {}).filter((key) => !['passwordHash', 'refreshHash', 'tokenHash'].includes(key)).slice(0, 5))))
+  return (
+    <div className="data-list">
+      {data.map((item, index) => (
+        <article className="data-record" key={item.id ?? index}>
+          {keys.map((key) => (
+            <div className="data-field" key={key}><span>{key}</span><strong>{formatValue(item[key])}</strong></div>
+          ))}
+        </article>
+      ))}
+    </div>
+  )
+}
+
+function formatValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
 function ForgotPasswordPage() {
