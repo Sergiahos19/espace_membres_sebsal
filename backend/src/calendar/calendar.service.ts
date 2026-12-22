@@ -12,4 +12,21 @@ export class CalendarService {
     await this.prisma.auditLog.create({ data: { action: 'CALENDAR_EVENT_CREATED', entityType: 'CALENDAR_EVENT', entityId: event.id } });
     return event;
   }
+  async update(id: string, body: any) {
+    return this.prisma.calendarEvent.update({
+      where: { id },
+      data: {
+        title: body.title,
+        description: body.description,
+        startAt: body.startAt ? new Date(body.startAt) : undefined,
+        endAt: body.endAt ? new Date(body.endAt) : undefined,
+        location: body.location,
+        meetingUrl: body.meetingUrl,
+      },
+    });
+  }
+  async remove(id: string) {
+    await this.prisma.calendarEvent.delete({ where: { id } });
+    return { deleted: true };
+  }
 }

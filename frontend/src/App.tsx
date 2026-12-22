@@ -34,7 +34,7 @@ async function apiRequest(path: string) {
   return data
 }
 
-async function apiMutation(path: string, method: 'POST' | 'PATCH', body: unknown) {
+async function apiMutation(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) {
   const token = sessionStorage.getItem('sebsal-access')
   const response = await fetch(`${API}${path}`, {
     method,
@@ -42,7 +42,7 @@ async function apiMutation(path: string, method: 'POST' | 'PATCH', body: unknown
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
   const data = await readJson(response)
   if (response.status === 401) {
@@ -338,6 +338,11 @@ function CreateModulePanel({ title, onCreated }: { title: string; onCreated: () 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [roles, setRoles] = useState<any[]>([])
+
+  useEffect(() => {
+    if (title === 'Membres') apiRequest('/roles').then((result) => setRoles(Array.isArray(result) ? result : [])).catch(() => setRoles([]))
+  }, [title])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -377,7 +382,7 @@ function CreateModulePanel({ title, onCreated }: { title: string; onCreated: () 
       {error && <div className="form-error" role="alert">{error}</div>}
       {open && (
         <form className="create-form" onSubmit={submit}>
-          {title === 'Membres' && <><label>Prénom<input name="firstName" required /></label><label>Nom<input name="lastName" required /></label><label>Adresse e-mail<input name="email" type="email" required /></label><label>Téléphone<input name="phone" /></label></>}
+          {title === 'Membres' && <><label>Prénom<input name="firstName" required /></label><label>Nom<input name="lastName" required /></label><label>Adresse e-mail<input name="email" type="email" required /></label><label>Téléphone<input name="phone" /></label><label>Rôle<select name="roleId" required defaultValue=""><option value="" disabled>Sélectionner un rôle</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label></>}
           {title === 'Rôles et permissions' && <><label>Nom du rôle<input name="name" required /></label><label>Description<input name="description" /></label></>}
           {title === 'Projets' && <><label>Nom<input name="name" required /></label><label>Description<textarea name="description" /></label><label>Objectifs<textarea name="objectives" /></label><label>Date de début<input name="startDate" type="date" /></label><label>Date de fin<input name="endDate" type="date" /></label></>}
           {title === 'Tâches' && <><label>Titre<input name="title" required /></label><label>Description<textarea name="description" /></label><label>ID projet (optionnel)<input name="projectId" /></label><label>Échéance<input name="dueAt" type="datetime-local" /></label></>}
@@ -471,13 +476,52 @@ function FrenchTable({ title, data, onChanged }: { title: string; data: any[]; o
     }
   }
 
+  async function memberAction(item: any, action: 'delete' | 'resend') {
+    if (action === 'delete' && !window.confirm('Supprimer définitivement ce membre ?')) return
+    try {
+      if (action === 'delete') await apiMutation(`/members/${item.id}`, 'DELETE')
+      else await apiMutation(`/members/${item.id}/resend-invitation`, 'POST', {})
+      onChanged()
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : 'Action impossible.')
+    }
+  }
+
+  async function roleAction(item: any, action: 'edit' | 'delete') {
+    try {
+      if (action === 'delete') {
+        if (!window.confirm(`Supprimer le rôle « ${item.name} » ?`)) return
+        await apiMutation(`/roles/${item.id}`, 'DELETE')
+      } else {
+        const name = window.prompt('Nom du rôle', item.name ?? '')
+        if (name === null || !name.trim()) return
+        const description = window.prompt('Description', item.description ?? '') ?? ''
+        await apiMutation(`/roles/${item.id}`, 'PATCH', { name: name.trim(), description })
+      }
+      onChanged()
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : 'Action impossible.')
+    }
+  }
+
+  async function deleteRecord(item: any) {
+    if (!window.confirm('Supprimer cet élément ?')) return
+    const paths: Record<string, string> = { 'Projets': '/projects', 'Tâches': '/tasks', 'Calendrier': '/calendar/events' }
+    try {
+      await apiMutation(`${paths[title]}/${item.id}`, 'DELETE')
+      onChanged()
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : 'Suppression impossible.')
+    }
+  }
+
   return (
     <div className="table-wrap">
       <table className="data-table">
         <thead>
           <tr>
             {keys.map((key) => <th key={key}>{frenchLabels[key] ?? key}</th>)}
-            {title === 'Membres' && <th>Actions</th>}
+            {(title === 'Membres' || title === 'Rôles et permissions' || ['Projets', 'Tâches', 'Calendrier'].includes(title)) && <th>Actions</th>}
           </tr>
         </thead>
         <tbody>
@@ -490,9 +534,13 @@ function FrenchTable({ title, data, onChanged }: { title: string; data: any[]; o
                     <button type="button" className="table-action" onClick={() => setMemberStatus(item, 'ACTIVE')}>Activer</button>
                     <button type="button" className="table-action" onClick={() => setMemberStatus(item, 'SUSPENDED')}>Suspendre</button>
                     <button type="button" className="table-action danger" onClick={() => setMemberStatus(item, 'ARCHIVED')}>Archiver</button>
+                    {item.status === 'INVITED' && <button type="button" className="table-action" onClick={() => memberAction(item, 'resend')}>Renvoyer l’invitation</button>}
+                    <button type="button" className="table-action danger" onClick={() => memberAction(item, 'delete')}>Supprimer</button>
                   </div>
                 </td>
               )}
+              {title === 'Rôles et permissions' && <td><div className="table-actions"><button type="button" className="table-action" onClick={() => roleAction(item, 'edit')}>Modifier</button><button type="button" className="table-action danger" onClick={() => roleAction(item, 'delete')}>Supprimer</button></div></td>}
+              {['Projets', 'Tâches', 'Calendrier'].includes(title) && <td><div className="table-actions"><button type="button" className="table-action danger" onClick={() => deleteRecord(item)}>Supprimer</button></div></td>}
             </tr>
           ))}
         </tbody>

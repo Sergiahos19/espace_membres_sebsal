@@ -25,4 +25,7 @@ export class MembersController {
 
   @Delete(':id')
   remove(@Param('id') id: string) { return this.members.remove(id); }
+
+  @Post(':id/resend-invitation')
+  resendInvitation(@Param('id') id: string) { return this.members.resendInvitation(id); }
 }

@@ -87,4 +87,17 @@ export class MembersService {
     await this.prisma.auditLog.create({ data: { action: 'MEMBER_ARCHIVED', entityType: 'USER', entityId: id } });
     return { deleted: true };
   }
+
+  async resendInvitation(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id }, include: { invitations: true } });
+    if (!user) throw new NotFoundException('Membre introuvable');
+    if (user.status === 'ACTIVE') throw new ConflictException('Ce compte est déjà activé');
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    await this.prisma.invitation.updateMany({ where: { userId: id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.prisma.invitation.create({ data: { userId: id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) } });
+    const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+    await this.email.sendInvitation(user.email, `${baseUrl}/activate?token=${rawToken}`);
+    return { sent: true };
+  }
 }

@@ -56,4 +56,12 @@ export class ProjectsService {
     await this.prisma.auditLog.create({ data: { action: 'PROJECT_UPDATED', entityType: 'PROJECT', entityId: id } });
     return project;
   }
+
+  async remove(id: string) {
+    const existing = await this.prisma.project.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Projet introuvable');
+    await this.prisma.project.update({ where: { id }, data: { archivedAt: new Date() } });
+    await this.prisma.auditLog.create({ data: { action: 'PROJECT_ARCHIVED', entityType: 'PROJECT', entityId: id } });
+    return { deleted: true };
+  }
 }

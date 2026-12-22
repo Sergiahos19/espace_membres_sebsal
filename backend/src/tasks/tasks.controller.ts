@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { TasksService } from './tasks.service.js';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
 @Controller('api/tasks')
@@ -10,4 +10,6 @@ export class TasksController {
   @Post() create(@Body() body: any) { return this.tasks.create(body); }
   @Permissions('tasks:update')
   @Patch(':id/status') status(@Param('id') id: string, @Body() body: { status: any; comment?: string }) { return this.tasks.setStatus(id, body.status, body.comment); }
+  @Permissions('tasks:update')
+  @Delete(':id') remove(@Param('id') id: string) { return this.tasks.remove(id); }
 }

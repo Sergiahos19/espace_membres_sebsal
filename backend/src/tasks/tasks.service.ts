@@ -20,4 +20,11 @@ export class TasksService {
     await this.prisma.auditLog.create({ data: { action: 'TASK_STATUS_CHANGED', entityType: 'TASK', entityId: id } });
     return updated;
   }
+  async remove(id: string) {
+    const existing = await this.prisma.task.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Tâche introuvable');
+    await this.prisma.task.update({ where: { id }, data: { archivedAt: new Date() } });
+    await this.prisma.auditLog.create({ data: { action: 'TASK_ARCHIVED', entityType: 'TASK', entityId: id } });
+    return { deleted: true };
+  }
 }
