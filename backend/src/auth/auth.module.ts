@@ -7,7 +7,7 @@ import { EmailModule } from '../email/email.module.js';
 @Module({
   imports: [EmailModule, JwtModule.register({
     secret: process.env.JWT_ACCESS_SECRET ?? 'local-development-access-secret-change-before-production',
-    isGlobal: true,
+    global: true,
   })],
   controllers: [AuthController],
   providers: [AuthService],
