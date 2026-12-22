@@ -28,4 +28,15 @@ export class RolesService {
     await this.prisma.auditLog.create({ data: { action: 'ROLE_UPDATED', entityType: 'ROLE', entityId: id } });
     return this.list().then((roles) => roles.find((item) => item.id === id));
   }
+
+  async remove(id: string) {
+    const role = await this.prisma.role.findUnique({ where: { id }, include: { users: true } });
+    if (!role) throw new NotFoundException('Role not found');
+    if (role.isSystem) throw new ConflictException('System roles cannot be deleted');
+    if (role.users.length) throw new ConflictException('This role is assigned to members');
+    await this.prisma.rolePermission.deleteMany({ where: { roleId: id } });
+    await this.prisma.role.delete({ where: { id } });
+    await this.prisma.auditLog.create({ data: { action: 'ROLE_DELETED', entityType: 'ROLE', entityId: id } });
+    return { deleted: true };
+  }
 }

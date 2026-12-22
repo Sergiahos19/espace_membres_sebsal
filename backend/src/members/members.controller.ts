@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { MembersService } from './members.service.js';
 import { CreateMemberDto } from './members.dto.js';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
@@ -22,4 +22,7 @@ export class MembersController {
   setStatus(@Param('id') id: string, @Body() body: { status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED' }) {
     return this.members.setStatus(id, body.status);
   }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) { return this.members.remove(id); }
 }

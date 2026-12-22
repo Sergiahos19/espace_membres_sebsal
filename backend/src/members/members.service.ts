@@ -29,6 +29,8 @@ export class MembersService {
     const email = dto.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException('Email is already in use');
+    const role = await this.prisma.role.findUnique({ where: { id: dto.roleId } });
+    if (!role) throw new NotFoundException('Role not found');
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -39,6 +41,7 @@ export class MembersService {
         status: 'INVITED',
         accountKind: 'MEMBER',
         contractRequired: true,
+        roleId: role.id,
         profile: {
           create: {
             firstName: dto.firstName.trim(),
@@ -49,7 +52,7 @@ export class MembersService {
           },
         },
         invitations: {
-          create: { tokenHash, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+          create: { tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) },
         },
         settings: { create: {} },
         notificationPrefs: { create: {} },
@@ -74,5 +77,14 @@ export class MembersService {
     });
     await this.prisma.auditLog.create({ data: { action: `MEMBER_${status}`, entityType: 'USER', entityId: id } });
     return updated;
+  }
+
+  async remove(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Member not found');
+    if (user.isSuperAdmin) throw new ConflictException('The principal administrator cannot be deleted');
+    await this.prisma.user.update({ where: { id }, data: { archivedAt: new Date(), status: 'ARCHIVED' } });
+    await this.prisma.auditLog.create({ data: { action: 'MEMBER_ARCHIVED', entityType: 'USER', entityId: id } });
+    return { deleted: true };
   }
 }

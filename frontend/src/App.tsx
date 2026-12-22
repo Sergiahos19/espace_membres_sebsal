@@ -790,12 +790,74 @@ function ResetPasswordPage() {
   )
 }
 
+function ActivateAccountPage() {
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  const token = new URLSearchParams(window.location.search).get('token') ?? ''
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setError('')
+    const form = new FormData(event.currentTarget)
+    const password = String(form.get('password') ?? '')
+    const confirmation = String(form.get('confirmation') ?? '')
+    if (password !== confirmation) {
+      setError('Les deux mots de passe ne correspondent pas.')
+      setLoading(false)
+      return
+    }
+    try {
+      const response = await fetch(`${API}/auth/activate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password }),
+      })
+      const data = await readJson(response)
+      if (!response.ok) throw new Error(data.message ?? 'Activation impossible')
+      navigate('/login', { replace: true, state: { activationSuccess: data.message } })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Activation impossible')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PublicFrame>
+      <form className="auth-card" onSubmit={submit}>
+        <p className="eyebrow">Activation du compte</p>
+        <h1>Définir votre mot de passe</h1>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <label>Mot de passe
+          <div className="password-input">
+            <input name="password" type={passwordVisible ? 'text' : 'password'} minLength={12} autoComplete="new-password" required />
+            <button type="button" className="password-toggle" aria-label={passwordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setPasswordVisible((visible) => !visible)}>
+              {passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </label>
+        <label>Confirmer le mot de passe
+          <div className="password-input">
+            <input name="confirmation" type={passwordVisible ? 'text' : 'password'} minLength={12} autoComplete="new-password" required />
+          </div>
+        </label>
+        <p className="password-rule">12 caractères minimum, avec majuscule, minuscule, chiffre et symbole.</p>
+        <button className="primary-button" type="submit" disabled={loading || !token}>{loading ? 'Activation...' : 'Activer mon compte'}</button>
+      </form>
+    </PublicFrame>
+  )
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<InitOrLogin />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/activate" element={<ActivateAccountPage />} />
       <Route path="/app/*" element={<ProtectedRoute />} />
       <Route path="*" element={<Navigate to={sessionStorage.getItem('sebsal-access') ? '/app' : '/login'} replace />} />
     </Routes>

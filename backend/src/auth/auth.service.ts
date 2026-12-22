@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import * as crypto from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma/prisma.service.js';
-import { ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
+import { ActivateAccountDto, ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
 import { EmailService } from '../email/email.service.js';
 
 @Injectable()
@@ -126,6 +126,39 @@ export class AuthService {
     });
 
     return { message: 'Mot de passe réinitialisé. Vous pouvez maintenant vous connecter.' };
+  }
+
+  async activateAccount(dto: ActivateAccountDto) {
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+    const invitation = await this.prisma.invitation.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+    if (!invitation || invitation.usedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) {
+      throw new BadRequestException('Le lien d’invitation est invalide ou expiré.');
+    }
+
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 3,
+      parallelism: 1,
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: invitation.userId },
+        data: { passwordHash, status: 'ACTIVE', emailVerifiedAt: new Date() },
+      }),
+      this.prisma.invitation.update({
+        where: { id: invitation.id },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+    await this.prisma.auditLog.create({
+      data: { actorId: invitation.userId, action: 'MEMBER_ACTIVATED', entityType: 'USER', entityId: invitation.userId },
+    });
+    return { message: 'Compte activé. Vous pouvez maintenant vous connecter.' };
   }
 
   async login(dto: LoginDto, ipAddress?: string, userAgent?: string) {

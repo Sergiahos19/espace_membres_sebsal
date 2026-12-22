@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class CreateMemberDto {
   @IsEmail()
@@ -11,6 +11,10 @@ export class CreateMemberDto {
   @IsString()
   @MinLength(2)
   lastName!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  roleId!: string;
 
   @IsOptional()
   @IsString()

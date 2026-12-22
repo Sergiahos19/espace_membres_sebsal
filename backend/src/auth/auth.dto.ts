@@ -44,3 +44,15 @@ export class LoginDto {
   @IsString()
   password!: string;
 }
+
+export class ActivateAccountDto {
+  @IsString()
+  token!: string;
+
+  @IsString()
+  @MinLength(12)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, {
+    message: 'passwordMustContainUpperLowerNumberAndSymbol',
+  })
+  password!: string;
+}

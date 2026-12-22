@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Patch, Post, Req } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
+import { ActivateAccountDto, ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from './auth.dto.js';
 import { Public } from '../common/decorators/public.decorator.js';
 
 @Controller('api/auth')
@@ -37,6 +37,12 @@ export class AuthController {
     const ipAddress = req.ip;
     const userAgent = req.headers['user-agent'];
     return this.auth.login(dto, ipAddress, userAgent);
+  }
+
+  @Public()
+  @Post('activate')
+  activate(@Body() dto: ActivateAccountDto) {
+    return this.auth.activateAccount(dto);
   }
 
   @Get('me')
