@@ -11,7 +11,7 @@ let server: Express | undefined;
 async function createServer() {
   if (server) return server;
 
-  const { AppModule } = await import('../backend/src/app.module.js');
+  const { AppModule } = await import('../backend/dist/app.module.js');
   const expressApp = express();
   expressApp.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   expressApp.use(cookieParser());

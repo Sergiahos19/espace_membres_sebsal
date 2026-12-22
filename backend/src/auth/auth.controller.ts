@@ -4,7 +4,6 @@ import { ForgotPasswordDto, InitSuperAdminDto, LoginDto, ResetPasswordDto } from
 import { Public } from '../common/decorators/public.decorator.js';
 
 @Public()
-
 @Controller('api/auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
