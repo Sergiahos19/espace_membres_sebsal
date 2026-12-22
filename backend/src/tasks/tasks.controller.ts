@@ -11,5 +11,7 @@ export class TasksController {
   @Permissions('tasks:update')
   @Patch(':id/status') status(@Param('id') id: string, @Body() body: { status: any; comment?: string }) { return this.tasks.setStatus(id, body.status, body.comment); }
   @Permissions('tasks:update')
+  @Patch(':id') update(@Param('id') id: string, @Body() body: any) { return this.tasks.update(id, body); }
+  @Permissions('tasks:update')
   @Delete(':id') remove(@Param('id') id: string) { return this.tasks.remove(id); }
 }

@@ -4,6 +4,40 @@ import { PrismaService } from '../common/prisma/prisma.service.js';
 export class RolesService {
   constructor(private readonly prisma: PrismaService) {}
   list() { return this.prisma.role.findMany({ include: { permissions: { include: { permission: true } }, _count: { select: { users: true } } }, orderBy: { name: 'asc' } }); }
+  async permissionCatalog() {
+    const permissions = [
+      ['projects', 'view', 'Consulter les projets'],
+      ['projects', 'create', 'Créer des projets'],
+      ['projects', 'update', 'Modifier et supprimer des projets'],
+      ['tasks', 'view', 'Consulter les tâches'],
+      ['tasks', 'create', 'Créer des tâches'],
+      ['tasks', 'update', 'Modifier et supprimer des tâches'],
+      ['activities', 'view', 'Consulter les activités'],
+      ['activities', 'create', 'Créer des activités'],
+      ['activities', 'update', 'Modifier les activités'],
+      ['calendar', 'view', 'Consulter le calendrier'],
+      ['calendar', 'create', 'Gérer les événements du calendrier'],
+      ['discussions', 'view', 'Consulter les discussions'],
+      ['discussions', 'send', 'Envoyer des messages'],
+      ['notifications', 'view', 'Consulter les notifications'],
+      ['notifications', 'update', 'Modifier les notifications'],
+      ['contracts', 'view', 'Consulter les contrats'],
+      ['contracts', 'sign', 'Signer un contrat'],
+      ['contracts', 'manage', 'Gérer le modèle de contrat'],
+      ['audit', 'view', 'Consulter l’historique'],
+      ['members', 'manage', 'Gérer les membres'],
+      ['roles', 'manage', 'Gérer les rôles et permissions'],
+    ] as const;
+    await Promise.all(permissions.map(([resource, action, description]) =>
+      this.prisma.permission.upsert({
+        where: { resource_action: { resource, action } },
+        update: { description },
+        create: { resource, action, description },
+      }),
+    ));
+    return this.prisma.permission.findMany({ orderBy: [{ resource: 'asc' }, { action: 'asc' }] });
+  }
+
   async create(body: { name: string; description?: string; permissions?: string[] }) {
     const existing = await this.prisma.role.findUnique({ where: { name: body.name } });
     if (existing) throw new ConflictException('Role name already exists');

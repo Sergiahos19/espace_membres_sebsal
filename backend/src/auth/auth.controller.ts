@@ -51,7 +51,7 @@ export class AuthController {
   }
 
   @Patch('me')
-  updateMe(@Req() req: any, @Body() dto: { email?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; description?: string }) {
+  updateMe(@Req() req: any, @Body() dto: { email?: string; password?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; description?: string }) {
     return this.auth.updateCurrentUser(req.user.sub, dto);
   }
 }

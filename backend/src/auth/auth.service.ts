@@ -219,13 +219,14 @@ export class AuthService {
       email: user.email,
       accountKind: user.accountKind,
       isSuperAdmin: user.isSuperAdmin,
+      contractRequired: user.contractRequired,
       profile: user.profile,
       role: user.role,
       settings: user.settings,
     };
   }
 
-  async updateCurrentUser(userId: string, dto: { email?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; description?: string }) {
+  async updateCurrentUser(userId: string, dto: { email?: string; password?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; description?: string }) {
     const email = dto.email?.trim().toLowerCase();
     if (email) {
       const existing = await this.prisma.user.findUnique({ where: { email } });
@@ -234,6 +235,10 @@ export class AuthService {
 
     return this.prisma.$transaction(async (tx) => {
       if (email) await tx.user.update({ where: { id: userId }, data: { email } });
+      if (dto.password?.trim()) {
+        const passwordHash = await argon2.hash(dto.password);
+        await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      }
       await tx.userProfile.upsert({
         where: { userId },
         update: {

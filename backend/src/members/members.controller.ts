@@ -23,6 +23,11 @@ export class MembersController {
     return this.members.setStatus(id, body.status);
   }
 
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() body: { email?: string; firstName?: string; lastName?: string; phone?: string; jobTitle?: string; responsibilities?: string; roleId?: string }) {
+    return this.members.update(id, body);
+  }
+
   @Delete(':id')
   remove(@Param('id') id: string) { return this.members.remove(id); }
 

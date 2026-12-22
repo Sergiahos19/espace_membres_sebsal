@@ -22,6 +22,7 @@ export class PermissionsGuard implements CanActivate {
       include: { role: { include: { permissions: { include: { permission: true } } } }, directPermissions: { include: { permission: true } } },
     });
     if (!user) throw new ForbiddenException('User not found');
+    if (user.contractRequired && required.every((permission) => permission === 'contracts:sign')) return true;
 
     const permissions = new Set<string>([
       ...((user.role?.permissions ?? []).map((item) => `${item.permission.resource}:${item.permission.action}`)),

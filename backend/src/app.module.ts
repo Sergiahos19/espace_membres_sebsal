@@ -13,6 +13,7 @@ import { CalendarModule } from './calendar/calendar.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
+import { ContractRequiredGuard } from './common/guards/contract-required.guard.js';
 import { ActivitiesModule } from './activities/activities.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
@@ -42,6 +43,7 @@ import { EmailModule } from './email/email.module.js';
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: ContractRequiredGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })

@@ -103,6 +103,8 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 62px); line-height: 1.05; }
 .workspace-main { min-width: 0; }
 .workspace-topbar { height: 72px; display: flex; align-items: center; justify-content: flex-end; padding: 0 clamp(20px,4vw,42px); border-bottom: 1px solid var(--border); background: var(--surface); }
 .topbar-actions { display: flex; }
+.topbar-actions { align-items: center; gap: 8px; }
+.header-logout { min-height: 42px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 12px; cursor: pointer; font: 700 13px Arial, sans-serif; }
 .content { width: min(1180px, calc(100% - 40px)); margin: 36px auto; }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 24px; }
 .page-heading h1 { margin: 0; font-size: clamp(28px,4vw,44px); }
@@ -131,6 +133,16 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 62px); line-height: 1.05; }
 .create-form input { height: 44px; }
 .create-form textarea, .settings-grid textarea { min-height: 88px; resize: vertical; }
 .create-form .primary-button { grid-column: 1 / -1; }
+.permission-options { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin: 0; border: 1px solid var(--border); padding: 14px; }
+.permission-options legend { padding: 0 6px; color: var(--muted); font: 700 13px Arial, sans-serif; }
+.permission-options label { display: flex; align-items: center; gap: 8px; color: var(--text); font: 13px Arial, sans-serif; }
+.permission-options input { width: 16px; height: 16px; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow-y: auto; background: rgba(0,0,0,.45); padding: 20px; }
+.role-editor { width: min(760px, 100%); max-height: calc(100vh - 40px); display: grid; gap: 14px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 24px; }
+.role-editor h2 { margin: 0; }
+.role-editor > label { display: grid; gap: 8px; color: var(--muted); font: 700 13px Arial, sans-serif; }
+.role-editor > label input { height: 44px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--text); padding: 0 12px; }
+.role-editor .table-actions { justify-content: flex-end; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .table-wrap { width: 100%; overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; min-width: 720px; background: var(--surface); }
@@ -151,10 +163,15 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 62px); line-height: 1.05; }
 .discussion-form input { min-height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 0 12px; background: var(--background); color: var(--text); }
 .contract-panel { display: grid; gap: 16px; }
 .contract-panel h2 { margin: 0; }
-.contract-warning { border-left: 3px solid var(--sebsal-gold); background: rgba(218,154,44,.12); padding: 12px; font: 13px/1.5 Arial, sans-serif; }
+.contract-panel > label { display: grid; gap: 8px; color: var(--muted); font: 700 13px Arial, sans-serif; }
+.contract-panel > label input { height: 44px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--text); padding: 0 12px; }
 .contract-editor { width: 100%; min-height: 260px; resize: vertical; border: 1px solid var(--border); border-radius: 6px; padding: 14px; background: var(--background); color: var(--text); font: 14px/1.6 Arial, sans-serif; }
 .contract-signature { display: grid; gap: 10px; }
 .contract-signature img { max-width: 280px; max-height: 140px; object-fit: contain; border: 1px solid var(--border); background: white; }
+.contract-copy { max-height: 55vh; overflow: auto; border: 1px solid var(--border); background: var(--background); padding: 20px; white-space: pre-wrap; font: 14px/1.7 Arial, sans-serif; }
+.signature-canvas { width: 100%; max-width: 600px; height: 180px; touch-action: none; border: 1px solid var(--border); border-radius: 6px; background: #fff; cursor: crosshair; }
+.contract-consent { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font: 14px/1.5 Arial, sans-serif; }
+.contract-consent input { margin-top: 3px; }
 .menu-backdrop { display: none; }
 
 @media (max-width: 960px) {
